@@ -16,12 +16,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf
 
-      - name: Build ARMv7 core
+       - name: Build ARMv7 core
         run: |
           cd libretro
-          CC="clang --target=armv7-linux-gnueabihf --sysroot=/usr/arm-linux-gnueabihf -march=armv7-a -mfpu=neon-vfpv3 -mfloat-abi=hard" \
+          CC="clang --target=armv7-linux-gnueabihf --gcc-toolchain=/usr -march=armv7-a -mfpu=neon-vfpv3 -mfloat-abi=hard" \
           sh build_libretro.sh native
-
       - name: Verify core
         run: |
           file libretro/vectrex_emu_libretro.so
