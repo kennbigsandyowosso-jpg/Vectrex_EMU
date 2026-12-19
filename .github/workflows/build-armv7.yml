@@ -1,0 +1,35 @@
+name: Build Vectrex ARMv7 Core
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download source
+        uses: actions/checkout@v4
+
+      - name: Install ARM compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabihf binutils-arm-linux-gnueabihf
+
+      - name: Build ARMv7 core
+        run: |
+          cd libretro
+          CC=arm-linux-gnueabihf-gcc \
+          sh build_libretro.sh native
+
+      - name: Verify core
+        run: |
+          file libretro/vectrex_emu_libretro.so
+          readelf -h libretro/vectrex_emu_libretro.so
+          readelf -A libretro/vectrex_emu_libretro.so
+
+      - name: Upload core
+        uses: actions/upload-artifact@v4
+        with:
+          name: vectrex-emu-armv7
+          path: libretro/vectrex_emu_libretro.so
