@@ -19,7 +19,7 @@ jobs:
       - name: Build ARMv7 core
         run: |
           cd libretro
-          CC=arm-linux-gnueabihf-gcc \
+          CC="clang --target=armv7-linux-gnueabihf --sysroot=/usr/arm-linux-gnueabihf -march=armv7-a -mfpu=neon-vfpv3 -mfloat-abi=hard" \
           sh build_libretro.sh native
 
       - name: Verify core
