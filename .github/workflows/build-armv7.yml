@@ -34,7 +34,7 @@ jobs:
             -march=armv7-a \
             -mfpu=neon-vfpv3 \
             -mfloat-abi=hard \
-            -fuse-ld=bfd"
+            -fuse-ld=lld"
 
           sh build_libretro.sh native
 
