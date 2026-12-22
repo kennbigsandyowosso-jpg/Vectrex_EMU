@@ -1,3 +1,4 @@
+
 name: Build Vectrex ARMv7 Core
 
 on:
@@ -6,98 +7,60 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
-
     steps:
       - name: Download source
         uses: actions/checkout@v4
 
-      - name: Install ARMv7 build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            clang \
-            lld \
-            gcc-arm-linux-gnueabihf \
-            binutils-arm-linux-gnueabihf \
-            libc6-dev-armhf-cross \
-            file
+      - name: Install Zig cross-compiler
+        uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.13.0
 
-      - name: Build ARMv7 core
+      - name: Build ARMv7 core for older glibc
         shell: bash
         run: |
           set -euo pipefail
           cd libretro
-
-          export CC="clang \
-            --target=armv7-linux-gnueabihf \
-            --gcc-toolchain=/usr \
-            -march=armv7-a \
-            -mfpu=neon-vfpv3 \
-            -mfloat-abi=hard \
-            -fuse-ld=lld"
-
+          export CC='zig cc -target arm-linux-gnueabihf.2.17 -mcpu=cortex_a7 -mfpu=vfpv3-d16 -mfloat-abi=hard'
           sh build_libretro.sh native
 
-      - name: Verify ARMv7 architecture
+      - name: Verify architecture and glibc requirements
         shell: bash
         run: |
           set -euo pipefail
-
           CORE=libretro/vectrex_emu_libretro.so
-
           file "$CORE"
           readelf -h "$CORE"
           readelf -A "$CORE"
-
+          readelf --version-info "$CORE" || true
+          readelf -d "$CORE" | grep NEEDED || true
           python3 - <<'PY'
-          import struct
-
-          path = "libretro/vectrex_emu_libretro.so"
-
-          with open(path, "rb") as f:
-              data = f.read(52)
-
-          if data[:4] != b"\x7fELF":
-              raise SystemExit("ERROR: Not an ELF binary")
-
-          if data[4] != 1:
-              raise SystemExit("ERROR: Core is not 32-bit")
-
-          if data[5] != 1:
-              raise SystemExit("ERROR: Core is not little-endian")
-
-          machine = struct.unpack_from("<H", data, 18)[0]
-
-          if machine != 40:
-              raise SystemExit("ERROR: Core is not ARM")
-
-          flags = struct.unpack_from("<I", data, 36)[0]
-
-          if not flags & 0x400:
-              raise SystemExit("ERROR: Core is not hard-float ABI")
-
-          print("PASS: 32-bit ARM hard-float ELF")
+          import struct, subprocess, re
+          p = 'libretro/vectrex_emu_libretro.so'
+          with open(p, 'rb') as f:
+              h = f.read(52)
+          assert h[:4] == b'\x7fELF' and h[4] == 1 and h[5] == 1, 'Not 32-bit little-endian ELF'
+          assert struct.unpack_from('<H', h, 18)[0] == 40, 'Not ARM'
+          assert struct.unpack_from('<I', h, 36)[0] & 0x400, 'Not hard-float ABI'
+          info = subprocess.check_output(['readelf', '--version-info', p], text=True)
+          versions = [tuple(map(int, x.split('.'))) for x in re.findall(r'GLIBC_(\d+\.\d+(?:\.\d+)?)', info)]
+          if versions and max(versions) > (2, 17):
+              raise SystemExit(f'GLIBC too new: {max(versions)}')
+          print('PASS: ARM32 hard-float and GLIBC <= 2.17 requirements')
           PY
 
       - name: Verify Libretro exports
         shell: bash
         run: |
           set -euo pipefail
-
           CORE=libretro/vectrex_emu_libretro.so
-
-          arm-linux-gnueabihf-nm -D "$CORE" \
-            | grep ' retro_init$'
-
-          arm-linux-gnueabihf-nm -D "$CORE" \
-            | grep ' retro_run$'
-
-          arm-linux-gnueabihf-nm -D "$CORE" \
-            | grep ' retro_load_game$'
+          for symbol in retro_init retro_run retro_load_game retro_api_version; do
+            readelf --dyn-syms --wide "$CORE" | grep -E "[[:space:]]${symbol}$"
+          done
 
       - name: Upload ARMv7 core
         uses: actions/upload-artifact@v4
         with:
-          name: vectrex-emu-armv7
+          name: vectrex-emu-armv7-old-glibc
           path: libretro/vectrex_emu_libretro.so
           if-no-files-found: error
